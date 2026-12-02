@@ -11,6 +11,7 @@ import { findRelated } from '../graph/sqlite-traversal.mjs';
 import fs from 'fs/promises';
 import { indexMarkdown } from '../processors/markdown-processor.mjs';
 import { analyzeRepo } from '../processors/tree-processor.mjs';
+import { toFtsQuery, toFtsPhrase } from './fts-query.mjs';
 import { listRepositories, resolveRepository, repoError } from './repo-resolver.mjs';
 import { createBearerAuth, parseTokens } from './bearer-auth.mjs';
 import { runScan, generateDiagramSnapshot as _generateDiagramSnapshot } from '../orchestrator.mjs';
@@ -157,8 +158,14 @@ server.registerTool(
   },
   async ({ query, repo, category, classification, limit }) => {
     try {
+      const match = toFtsQuery(query);
+      if (!match) {
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ total: 0, results: [] }, null, 2) }],
+        };
+      }
       const conditions = ['documents_fts MATCH ?'];
-      const params = [query];
+      const params = [match];
 
       const resolution = resolveRepository(db, repo);
       if (!resolution.ok) return repoError(resolution);
@@ -446,7 +453,7 @@ server.registerTool(
         // Quote the term so FTS5 treats it as a phrase — an unescaped topic
         // containing operators (e.g. "auth AND (x)") would otherwise raise an
         // FTS5 syntax error instead of simply not matching.
-        const params = [`"${term.replace(/"/g, '""')}"`];
+        const params = [toFtsPhrase(term)];
 
         if (repository) {
           conditions.push('d.repository = ?');

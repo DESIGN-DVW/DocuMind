@@ -10,6 +10,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { toFtsQuery } from '../../daemon/fts-query.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,12 +39,10 @@ export function getDatabase() {
  * @returns {Array} Matching documents with snippets
  */
 export function searchDocuments(query, options = {}) {
-  const {
-    repository = null,
-    category = null,
-    limit = 20,
-    offset = 0,
-  } = options;
+  const { repository = null, category = null, limit = 20, offset = 0 } = options;
+
+  const match = toFtsQuery(query);
+  if (!match) return [];
 
   const db = getDatabase();
 
@@ -58,7 +57,7 @@ export function searchDocuments(query, options = {}) {
     WHERE documents_fts MATCH ?
   `;
 
-  const params = [query];
+  const params = [match];
 
   if (repository) {
     sql += ' AND d.repository = ?';
@@ -87,11 +86,7 @@ export function searchDocuments(query, options = {}) {
  * @returns {Array} Matching documents
  */
 export function searchByFilename(pattern, options = {}) {
-  const {
-    repository = null,
-    category = null,
-    limit = 50,
-  } = options;
+  const { repository = null, category = null, limit = 50 } = options;
 
   const db = getDatabase();
 
@@ -196,12 +191,7 @@ export function findDuplicates(threshold = 0.9) {
  * @returns {Array} Unresolved deviations
  */
 export function getUnresolvedDeviations(options = {}) {
-  const {
-    severity = null,
-    type = null,
-    repository = null,
-    limit = 50,
-  } = options;
+  const { severity = null, type = null, repository = null, limit = 50 } = options;
 
   const db = getDatabase();
 
@@ -542,14 +532,23 @@ export function getGlobalStats() {
 
   const stats = {
     totalDocuments: db.prepare('SELECT COUNT(*) as count FROM documents').get().count,
-    totalSize: db.prepare('SELECT ROUND(SUM(file_size) / 1024.0 / 1024.0, 2) as mb FROM documents').get().mb,
+    totalSize: db
+      .prepare('SELECT ROUND(SUM(file_size) / 1024.0 / 1024.0, 2) as mb FROM documents')
+      .get().mb,
     totalLines: db.prepare('SELECT SUM(line_count) as lines FROM documents').get().lines,
     totalWords: db.prepare('SELECT SUM(word_count) as words FROM documents').get().words,
-    repositoryCount: db.prepare('SELECT COUNT(DISTINCT repository) as count FROM documents').get().count,
-    categoryCount: db.prepare('SELECT COUNT(DISTINCT category) as count FROM documents').get().count,
-    lintingIssues: db.prepare('SELECT COUNT(*) as count FROM linting_issues WHERE fixed_at IS NULL').get().count,
-    unresolvedDeviations: db.prepare('SELECT COUNT(*) as count FROM deviations WHERE resolved_at IS NULL').get().count,
-    lastScan: db.prepare("SELECT stat_value FROM statistics WHERE stat_name = 'last_scan'").get()?.stat_value,
+    repositoryCount: db.prepare('SELECT COUNT(DISTINCT repository) as count FROM documents').get()
+      .count,
+    categoryCount: db.prepare('SELECT COUNT(DISTINCT category) as count FROM documents').get()
+      .count,
+    lintingIssues: db
+      .prepare('SELECT COUNT(*) as count FROM linting_issues WHERE fixed_at IS NULL')
+      .get().count,
+    unresolvedDeviations: db
+      .prepare('SELECT COUNT(*) as count FROM deviations WHERE resolved_at IS NULL')
+      .get().count,
+    lastScan: db.prepare("SELECT stat_value FROM statistics WHERE stat_name = 'last_scan'").get()
+      ?.stat_value,
   };
 
   db.close();
