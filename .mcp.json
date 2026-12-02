@@ -18,10 +18,10 @@
     },
     "documind": {
       "command": "node",
-      "args": ["/Users/Shared/htdocs/github/DVWDesign/DocuMind/daemon/mcp-server.mjs"],
+      "args": ["/Users/Shared/htdocs/github/DocuMind-live/daemon/mcp-server.mjs"],
       "env": {
         "DOCUMIND_DB": "/Users/Shared/htdocs/github/DVWDesign/DocuMind/data/documind.db",
-        "DOCUMIND_PROFILE": "/Users/Shared/htdocs/github/DVWDesign/DocuMind/config/profiles/dvwdesign.json"
+        "DOCUMIND_PROFILE": "/Users/Shared/htdocs/github/DocuMind-live/config/profiles/dvwdesign.json"
       }
     },
     "github-mcp": {
