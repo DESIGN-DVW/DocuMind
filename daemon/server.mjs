@@ -34,6 +34,7 @@ import { ROOT, PORT, HOST, DB_PATH, REPOS_DIR, MCP_MODE, API_TOKEN } from '../co
 import rateLimit from 'express-rate-limit';
 import { createBearerAuth, parseTokens } from './bearer-auth.mjs';
 import { isPublicPath } from './public-paths.mjs';
+import { toFtsQuery } from './fts-query.mjs';
 import { traverseGraph } from '../graph/sqlite-traversal.mjs';
 import { LOCAL_BASE_PATH } from '../config/constants.mjs';
 
@@ -242,6 +243,9 @@ app.get('/search', (req, res) => {
   const { q, repo, category, limit = 20 } = req.query;
   if (!q) return res.status(400).json({ error: 'Missing query parameter "q"' });
 
+  const match = toFtsQuery(String(q));
+  if (!match) return res.json({ query: q, count: 0, results: [] });
+
   let sql = `
     SELECT d.id, d.path, d.repository, d.filename, d.category,
            snippet(documents_fts, 3, '<mark>', '</mark>', '...', 32) as snippet
@@ -249,7 +253,7 @@ app.get('/search', (req, res) => {
     JOIN documents d ON documents_fts.rowid = d.id
     WHERE documents_fts MATCH ?
   `;
-  const params = [q];
+  const params = [match];
 
   if (repo) {
     sql += ' AND d.repository = ?';
