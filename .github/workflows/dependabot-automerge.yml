@@ -25,8 +25,12 @@
 # Copy unchanged. Public repos inline this file; do not turn it into a
 # reusable workflow reference.
 #
-# SAFETY: pull_request_target runs with a write token in the base repo context.
-# Never add a checkout step of the PR ref or run any PR code here. Keep the
+# TRIGGER: on: pull_request, as in GitHub's own Dependabot auto-merge example. The job-level
+# permissions block raises GITHUB_TOKEN to contents/pull-requests write for Dependabot runs.
+# NOT pull_request_target: GitHub blocks it on public repos by default (startup_failure,
+# "configure an Actions policy"), seen on DocuMind 2026-12-04.
+#
+# SAFETY: the token can write. Never add a checkout step or run any PR code here. Keep the
 # pull_request.user.login == 'dependabot[bot]' guard (not github.actor, which
 # changes after a human rebase).
 #
@@ -36,7 +40,7 @@
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions: {}
