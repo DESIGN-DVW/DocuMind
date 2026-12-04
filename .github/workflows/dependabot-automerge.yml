@@ -1,0 +1,90 @@
+# Dependabot auto-merge (safe security PRs only)
+#
+# Source: RootDispatcher Phase 10, DISPATCH-178, merge policy in
+# docs/ecosystem/DEPENDENCY-GOVERNANCE.md. A dependabot[bot] PR whose every
+# updated dependency is a semver patch or minor gets GitHub native auto-merge
+# (gh pr merge --auto --squash). GitHub merges only after the required checks
+# pass, so the ruleset stays the gate. Majors, other authors, and grouped PRs
+# containing a major are left open for agent review.
+#
+# INSTALL PRECONDITIONS - all required, otherwise do not install:
+#   (a) The default branch has a required status check (ruleset, DISPATCH-140).
+#       Check: gh api repos/DESIGN-DVW/<repo>/rules/branches/<default> \
+#                --jq '[.[]|select(.type=="required_status_checks")]|length'
+#       The result must be > 0.
+#   (b) Repo setting "Allow auto-merge" is on, and only after (a):
+#       gh api -X PATCH repos/DESIGN-DVW/<repo> -F allow_auto_merge=true
+#   (c) Dependabot version updates are off (audit-dependency-bots row green).
+#       That is why every dependabot[bot] PR is treated as a security PR.
+#   (d) If CI installs @design-dvw/*, a Dependabot secret named
+#       PACKAGES_READ_TOKEN exists. Dependabot-triggered runs cannot read
+#       Actions secrets, so CI would 401 and auto-merge would never fire.
+#   (e) No required approving review on the default branch, or auto-merge
+#       waits forever.
+#
+# Copy unchanged. Public repos inline this file; do not turn it into a
+# reusable workflow reference.
+#
+# SAFETY: pull_request_target runs with a write token in the base repo context.
+# Never add a checkout step of the PR ref or run any PR code here. Keep the
+# pull_request.user.login == 'dependabot[bot]' guard (not github.actor, which
+# changes after a human rebase).
+#
+# Known effect: the merge is made by GITHUB_TOKEN, so push workflows on the
+# default branch do not run for these merges; CI already ran on the PR.
+
+name: Dependabot auto-merge
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Guard - base branch has a required status check
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -uo pipefail
+          if ! n=$(gh api "repos/$REPO/rules/branches/$BASE" --jq '[.[] | select(.type == "required_status_checks")] | length' 2>/dev/null); then
+            echo "::warning::Could not read branch rules for $BASE; auto-merge not enabled."
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${n:-0}" -gt 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::$BASE has no required status check; auto-merge would merge untested code. Skipping."; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Eligibility - every update is semver patch or minor
+        id: eligible
+        env:
+          DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
+        run: |
+          set -uo pipefail
+          total=$(jq 'length' <<<"$DEPS" 2>/dev/null || echo 0)
+          bad=$(jq '[.[] | select(.updateType != "version-update:semver-patch" and .updateType != "version-update:semver-minor")] | length' <<<"$DEPS" 2>/dev/null || echo 1)
+          if [ "$total" -gt 0 ] && [ "$bad" -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Major or unknown update type; left open for agent review."; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Enable native auto-merge (squash)
+        if: steps.guard.outputs.ok == 'true' && steps.eligible.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
