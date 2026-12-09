@@ -10,8 +10,10 @@
 # INSTALL PRECONDITIONS - all required, otherwise do not install:
 #   (a) The default branch has a required status check (ruleset, DISPATCH-140).
 #       Check: gh api repos/DESIGN-DVW/<repo>/rules/branches/<default> \
-#                --jq '[.[]|select(.type=="required_status_checks")]|length'
-#       The result must be > 0.
+#                --jq '[.[]|select(.type=="required_status_checks")|.parameters.required_status_checks[]?]|length'
+#       The result must be > 0. Count the CHECKS inside the rules, not the rules:
+#       the org "Protect branch" ruleset adds a required_status_checks rule with
+#       an EMPTY check list to every repo, so counting rules always passes.
 #   (b) Repo setting "Allow auto-merge" is on, and only after (a):
 #       gh api -X PATCH repos/DESIGN-DVW/<repo> -F allow_auto_merge=true
 #   (c) Dependabot version updates are off (audit-dependency-bots row green).
@@ -68,7 +70,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           set -uo pipefail
-          if ! n=$(gh api "repos/$REPO/rules/branches/$BASE" --jq '[.[] | select(.type == "required_status_checks")] | length' 2>/dev/null); then
+          if ! n=$(gh api "repos/$REPO/rules/branches/$BASE" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]?] | length' 2>/dev/null); then
             echo "::warning::Could not read branch rules for $BASE; auto-merge not enabled."
             echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
