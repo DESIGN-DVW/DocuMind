@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocuMind — Dashboards</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      color: #1e293b;
+      background: #f8fafc;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: #0f172a;
+      margin-bottom: 6px;
+    }
+
+    .page-note {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 20px;
+    }
+
+    ul { list-style: none; max-width: 640px; }
+
+    li + li { margin-top: 10px; }
+
+    a.card {
+      display: block;
+      padding: 14px 16px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    a.card:hover { border-color: #a5b4fc; }
+
+    a.card strong { display: block; color: #4f46e5; font-size: 0.95rem; }
+
+    a.card span { display: block; color: #64748b; font-size: 0.8rem; margin-top: 3px; }
+
+    .read-only {
+      margin-top: 22px;
+      max-width: 640px;
+      font-size: 0.8rem;
+      color: #64748b;
+      border-left: 2px solid #e2e8f0;
+      padding-left: 12px;
+    }
+
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
+  </style>
+</head>
+<body>
+
+  <h1>DocuMind Dashboards</h1>
+  <p class="page-note">Served from the daemon on port 9000.</p>
+
+  <ul>
+    <li>
+      <a class="card" href="diagrams.html">
+        <strong>Diagram registry</strong>
+        <span>Every registered diagram with its generated and curated FigJam URLs, staleness, and source file.</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="obsolete.html">
+        <strong>Obsolete documents</strong>
+        <span>Documents the obsolescence detector has flagged, with age, inbound links and confidence signals.</span>
+      </a>
+    </li>
+  </ul>
+
+  <p class="read-only">
+    These pages are <strong>read-only</strong>. Every mutating endpoint sits behind the API bearer token,
+    which a static page has nowhere to hold, so the former Curate, Archive and Delete buttons are labels.
+    Curation runs through the <code>curate_diagram</code> MCP tool; archiving and deleting obsolescence
+    signals run through <code>scripts/obsolete-admin.mjs</code>.
+  </p>
+
+</body>
+</html>
