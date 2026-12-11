@@ -13,6 +13,15 @@ services:
       # Uncomment the line below and comment out the bind mount above.
       # - documind_repos:/app/repos
     environment:
+      # --- Auth (REQUIRED) ---
+      # The daemon refuses to start without this, so a misconfigured deployment
+      # can never run open. Generate with: openssl rand -hex 32
+      # When DOCUMIND_MCP_MODE=http, the API gate runs before /mcp's own gate,
+      # so an MCP client's token must appear in BOTH lists (comma-separate here).
+      DOCUMIND_API_TOKEN: "${DOCUMIND_API_TOKEN:?set DOCUMIND_API_TOKEN in .env}"
+      # Bind inside the container (the image already defaults to this; override
+      # only if you front it with something in the same network namespace).
+      DOCUMIND_HOST: "${DOCUMIND_HOST:-0.0.0.0}"
       # --- Mode selection ---
       REPO_MODE: "${REPO_MODE:-mount}"
       # --- Mount mode ---
@@ -24,11 +33,19 @@ services:
       # GIT_TOKEN: "${GIT_TOKEN}"
       # DOCUMIND_REPOS_DIR: "/app/repos"
       # --- MCP transport ---
+      # The default CMD (daemon/server.mjs) serves the REST API only; POST /mcp
+      # is mounted by daemon/mcp-server.mjs, which imports the daemon. To expose
+      # /mcp, set this to "http", supply DOCUMIND_MCP_TOKEN, and uncomment the
+      # `command:` override below.
       DOCUMIND_MCP_MODE: "${DOCUMIND_MCP_MODE:-stdio}"
       # Required when DOCUMIND_MCP_MODE=http:
       # DOCUMIND_MCP_TOKEN: "${DOCUMIND_MCP_TOKEN}"
       # Optional CORS origins (comma-separated):
       # DOCUMIND_MCP_CORS_ORIGINS: "${DOCUMIND_MCP_CORS_ORIGINS:-}"
+    # Uncomment together with DOCUMIND_MCP_MODE=http to serve the REST API and
+    # POST /mcp from one container. mcp-server.mjs imports the daemon, so this
+    # replaces the default command rather than running alongside it.
+    # command: ["node", "daemon/mcp-server.mjs"]
     restart: unless-stopped
 
 volumes:
