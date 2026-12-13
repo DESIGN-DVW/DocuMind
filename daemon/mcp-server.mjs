@@ -2,6 +2,22 @@
 console.log = (...args) => process.stderr.write(args.join(' ') + '\n');
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { detectDiagramType } from '../processors/mermaid-processor.mjs';
+
+/**
+ * Values the diagrams.diagram_type CHECK constraint accepts
+ * (scripts/db/schema.sql). Mirrored here so register_diagram can degrade
+ * gracefully instead of failing the INSERT.
+ */
+const DIAGRAM_TYPES_ALLOWED = new Set([
+  'folder_tree',
+  'relationship_graph',
+  'decision_tree',
+  'flowchart',
+  'sequence',
+  'state',
+  'gantt',
+]);
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import Database from 'better-sqlite3';
 import path from 'path';
@@ -1134,23 +1150,22 @@ server.registerTool(
       // Read .mmd content
       const content = await fs.readFile(mermaidPath, 'utf-8');
 
-      // Auto-detect diagram type from content
-      let diagramType = 'flowchart';
-      if (/sequenceDiagram/.test(content)) {
-        diagramType = 'sequence';
-      } else if (/stateDiagram/.test(content)) {
-        diagramType = 'state';
-      } else if (/\bgantt\b/.test(content)) {
-        diagramType = 'gantt';
-      } else if (/classDiagram/.test(content)) {
-        diagramType = 'relationship_graph';
-      } else if (/graph\s+(TD|LR|RL|BT)/.test(content)) {
-        // Heuristic: folder/directory nodes suggest folder_tree
-        if (/[\\/]|\bdir\b|\bfolder\b|\bnode_modules\b/.test(content)) {
-          diagramType = 'folder_tree';
-        } else {
-          diagramType = 'flowchart';
-        }
+      // Auto-detect diagram type from the source's opening keyword.
+      //
+      // diagrams.diagram_type carries a closed CHECK constraint, so a correctly
+      // detected type the schema does not list (notably 'er', and any Mermaid
+      // keyword kept verbatim) would fail the INSERT with SQLITE_CONSTRAINT_CHECK.
+      // Until the enum is widened, fall back to the previous behaviour and say so,
+      // which is a wrong label rather than a failed registration. Remove the
+      // clamp once the constraint allows the full set (DISPATCH-160, step 4).
+      const detected = detectDiagramType(content);
+      const diagramType = DIAGRAM_TYPES_ALLOWED.has(detected) ? detected : 'flowchart';
+      if (diagramType !== detected) {
+        console.warn(
+          `[mcp-server] register_diagram: detected "${detected}" for ${name}, but the ` +
+            `diagrams.diagram_type CHECK constraint does not allow it — stored as "flowchart". ` +
+            `Widen the constraint to record it correctly.`
+        );
       }
 
       // Compute SHA-256 source hash
@@ -1170,9 +1185,11 @@ server.registerTool(
           action = 'unchanged';
           diagramId = existing.id;
         } else {
+          // diagram_type was omitted here, so a row kept whatever type it was
+          // first given even after the source changed type (DISPATCH-160).
           db.prepare(
-            'UPDATE diagrams SET source_hash = ?, mermaid_path = ?, stale = 0, generated_at = ? WHERE id = ?'
-          ).run(sourceHash, mermaidPath, new Date().toISOString(), existing.id);
+            'UPDATE diagrams SET diagram_type = ?, source_hash = ?, mermaid_path = ?, stale = 0, generated_at = ? WHERE id = ?'
+          ).run(diagramType, sourceHash, mermaidPath, new Date().toISOString(), existing.id);
           action = 'updated';
           diagramId = existing.id;
         }
