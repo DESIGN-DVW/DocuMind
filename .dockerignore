@@ -7,7 +7,6 @@ data
 *.db
 *.db-wal
 *.db-shm
-dashboard/diagrams.html
 docs
 markdown.bbprojectd
 SETUP-COMPLETE.md

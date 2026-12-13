@@ -96,11 +96,44 @@ Once running, DocuMind automatically:
 
 | Schedule        | What happens                                  |
 | --------------- | --------------------------------------------- |
-| On startup      | Initializes the database and runs a full scan |
+| On startup      | Creates the database schema if it is missing   |
 | Every 15 min    | Checks the file watcher is alive              |
 | Every hour      | Incremental scan (only changed files)         |
 | Daily at 2 AM   | Full scan + similarity detection              |
 | Weekly (Sunday) | PDF re-index + keyword refresh                |
+
+**No scan runs at startup.** The schema is created by `docker/entrypoint.sh` when the volume is
+empty, but the first scan waits for the hourly cron — a fresh container therefore answers
+`/stats` with zero documents until then. To populate it immediately:
+
+```bash
+curl -X POST -H "Authorization: Bearer $DOCUMIND_API_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"mode":"full"}' \
+  http://localhost:9000/scan
+```
+
+Do not run `scripts/db/migrate.mjs` after a fresh start: `schema.sql` already contains the
+columns it adds, so it fails with `duplicate column name: summary`.
+
+### `/mcp` is not served by the default command
+
+The image's `CMD` is `daemon/server.mjs`, which serves the REST API only. `POST /mcp` is mounted
+by `daemon/mcp-server.mjs`, which imports the daemon. To serve both from one container, set
+`DOCUMIND_MCP_MODE=http`, supply `DOCUMIND_MCP_TOKEN`, and override the command:
+
+```yaml
+command: ["node", "daemon/mcp-server.mjs"]
+```
+
+The daemon's API gate runs before `/mcp`'s own gate, so an MCP client's token must appear in
+**both** `DOCUMIND_API_TOKEN` and `DOCUMIND_MCP_TOKEN`. Comma-separate multiple tokens.
+
+### Dashboards
+
+`GET /dashboard/` serves an index linking the two pages, `diagrams.html` and `obsolete.html`.
+Both are read-only: every mutating endpoint sits behind the API token, which a static page has
+nowhere to hold, so curation runs through the `curate_diagram` MCP tool and obsolescence
+archiving through `scripts/obsolete-admin.mjs`.
 
 All data (the SQLite database, logs) is stored in a Docker volume (`documind_data`) that persists across container restarts.
 
@@ -222,7 +255,8 @@ docker compose up -d
 
 ```
 
-The `-v` flag removes the data volume. The next startup creates a fresh database and runs a full scan.
+The `-v` flag removes the data volume. The next startup creates a fresh schema; trigger a scan
+yourself to repopulate it (see above).
 
 ---
 

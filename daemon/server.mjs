@@ -346,7 +346,10 @@ app.get('/tree/:repo', (req, res) => {
 
 // Trigger scan
 app.post('/scan', async (req, res) => {
-  const { repo, mode = 'incremental' } = req.body;
+  // express.json() leaves req.body undefined when a request carries no body or
+  // no JSON content-type, so destructuring it directly made `POST /scan` with
+  // an empty body a 500 instead of the documented default scan.
+  const { repo, mode = 'incremental' } = req.body ?? {};
   res.json({ status: 'queued', repo: repo || 'all', mode });
   // Non-blocking: run after response is sent
   setImmediate(async () => {
