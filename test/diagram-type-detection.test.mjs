@@ -82,3 +82,27 @@ test('empty or junk source yields unknown rather than guessing', () => {
   assert.equal(detectDiagramType('\n\n%% only a comment\n'), 'unknown');
   assert.equal(detectDiagramType(null), 'unknown');
 });
+
+// The schema must keep diagram_type an open vocabulary. It previously carried a
+// CHECK listing 7 values that omitted 'er', so a correctly detected erDiagram
+// could not be stored at all (SQLITE_CONSTRAINT_CHECK). Mermaid owns this
+// vocabulary and keeps adding to it, so re-closing the enum would reintroduce
+// the same failure for the next new diagram type.
+test('diagrams.diagram_type is stored without a closed CHECK constraint', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { fileURLToPath } = await import('node:url');
+  const schemaPath = fileURLToPath(new URL('../scripts/db/schema.sql', import.meta.url));
+  const schema = await readFile(schemaPath, 'utf-8');
+
+  const diagramsTable = schema.match(/CREATE TABLE IF NOT EXISTS diagrams \(([\s\S]*?)\n\);/);
+  assert.ok(diagramsTable, 'diagrams table definition not found in schema.sql');
+
+  const typeColumn = diagramsTable[1].split('\n').find(line => /^\s*diagram_type\s/.test(line));
+  assert.ok(typeColumn, 'diagram_type column not found');
+  assert.match(typeColumn, /diagram_type TEXT NOT NULL/);
+  assert.doesNotMatch(
+    typeColumn,
+    /CHECK/i,
+    'diagram_type must not carry a CHECK constraint — see migration 010'
+  );
+});

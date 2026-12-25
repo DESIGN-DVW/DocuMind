@@ -4,20 +4,6 @@ console.log = (...args) => process.stderr.write(args.join(' ') + '\n');
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { detectDiagramType } from '../processors/mermaid-processor.mjs';
 
-/**
- * Values the diagrams.diagram_type CHECK constraint accepts
- * (scripts/db/schema.sql). Mirrored here so register_diagram can degrade
- * gracefully instead of failing the INSERT.
- */
-const DIAGRAM_TYPES_ALLOWED = new Set([
-  'folder_tree',
-  'relationship_graph',
-  'decision_tree',
-  'flowchart',
-  'sequence',
-  'state',
-  'gantt',
-]);
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import Database from 'better-sqlite3';
 import path from 'path';
@@ -1150,23 +1136,11 @@ server.registerTool(
       // Read .mmd content
       const content = await fs.readFile(mermaidPath, 'utf-8');
 
-      // Auto-detect diagram type from the source's opening keyword.
-      //
-      // diagrams.diagram_type carries a closed CHECK constraint, so a correctly
-      // detected type the schema does not list (notably 'er', and any Mermaid
-      // keyword kept verbatim) would fail the INSERT with SQLITE_CONSTRAINT_CHECK.
-      // Until the enum is widened, fall back to the previous behaviour and say so,
-      // which is a wrong label rather than a failed registration. Remove the
-      // clamp once the constraint allows the full set (DISPATCH-160, step 4).
-      const detected = detectDiagramType(content);
-      const diagramType = DIAGRAM_TYPES_ALLOWED.has(detected) ? detected : 'flowchart';
-      if (diagramType !== detected) {
-        console.warn(
-          `[mcp-server] register_diagram: detected "${detected}" for ${name}, but the ` +
-            `diagrams.diagram_type CHECK constraint does not allow it — stored as "flowchart". ` +
-            `Widen the constraint to record it correctly.`
-        );
-      }
+      // Auto-detect diagram type from the source's opening keyword. The Mermaid
+      // keyword is stored verbatim — diagrams.diagram_type is an open TEXT
+      // vocabulary (DISPATCH-160, migration 010), so a new or unrecognised
+      // diagram type stays visible instead of being clamped to 'flowchart'.
+      const diagramType = detectDiagramType(content);
 
       // Compute SHA-256 source hash
       const { createHash } = await import('crypto');
