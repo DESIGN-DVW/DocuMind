@@ -13,12 +13,15 @@
     "url": "https://github.com/DESIGN-DVW/DocuMind/issues"
   },
   "scripts": {
+    "test": "node --test test/*.test.mjs",
     "scan": "node scripts/scan-all-repos.mjs",
     "scan:report": "node scripts/scan-all-repos.mjs --report",
     "index": "node scripts/index-markdown.mjs",
     "index:update": "node scripts/index-markdown.mjs --update",
     "lint": "markdownlint-cli2 '**/*.md'",
     "lint:fix": "markdownlint-cli2 --fix '**/*.md'",
+    "lint:tables": "node scripts/fix-tables.mjs . --check",
+    "fix:tables": "node scripts/fix-tables.mjs .",
     "fix": "node scripts/fix-markdown.mjs",
     "fix:all": "node scripts/fix-markdown.mjs --all",
     "validate": "node scripts/validate-timestamps.mjs",
@@ -30,11 +33,6 @@
     "db:init": "node scripts/db/init-database.mjs",
     "db:reset": "node scripts/db/reset-database.mjs",
     "scan:enhanced": "node scripts/scan/enhanced-scanner.mjs",
-    "analyze:similarities": "node scripts/analysis/detect-similarities.mjs",
-    "analyze:deviations": "node scripts/analysis/detect-deviations.mjs",
-    "analyze:all": "npm run analyze:similarities && npm run analyze:deviations",
-    "report:dashboard": "node scripts/reports/deviation-dashboard.mjs",
-    "report:canonical": "node scripts/reports/canonical-report.mjs",
     "tree:visual": "tree -I 'node_modules|.git|dist|build|coverage|.next|.cache' -L 3 --dirsfirst",
     "tree:structure": "tree -I 'node_modules|.git|dist|build|coverage|.next|.cache' -L 4 > docs/REPOSITORY-STRUCTURE.txt",
     "tree:schema": "node scripts/generate-tree-schema.mjs",
@@ -50,7 +48,6 @@
     "fix:custom": "node scripts/fix-custom-errors.mjs",
     "fix:custom:all": "node scripts/fix-custom-errors.mjs --all",
     "fix:custom:dry-run": "node scripts/fix-custom-errors.mjs --dry-run",
-    "analyze:patterns": "node scripts/analyze-error-patterns.mjs",
     "prepare": "husky",
     "daemon:start": "pm2 start ecosystem.config.cjs",
     "daemon:stop": "pm2 stop documind",
@@ -65,11 +62,21 @@
     "graphify:update": "graphify . --update",
     "graphify:deep": "graphify . --mode deep",
     "graphify:query": "graphify query",
-    "slides:build": "node scripts/publish-slides.mjs --render-only"
+    "slides:build": "node scripts/publish-slides.mjs --render-only",
+    "test:rules": "node test/rules.test.mjs",
+    "test:rules:update": "node test/rules.test.mjs --update",
+    "docs:rules": "node scripts/generate-rules-doc.mjs",
+    "docs:rules:check": "node scripts/generate-rules-doc.mjs --check",
+    "obsolete:archive": "node scripts/obsolete-admin.mjs archive",
+    "obsolete:dismiss": "node scripts/obsolete-admin.mjs dismiss",
+    "obsolete:delete": "node scripts/obsolete-admin.mjs delete"
   },
   "lint-staged": {
-    "!(.planning|.claude)/**/*.md": [
+    "!(.planning|.claude|test)/**/*.md": [
       "markdownlint-cli2 --fix"
+    ],
+    "{.planning,.claude}/**/*.md": [
+      "node scripts/fix-tables.mjs"
     ],
     "**/*.{js,mjs,json}": [
       "prettier --write"
@@ -86,11 +93,11 @@
   "author": "DESIGN-DVW",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^12.6.2",
     "chalk": "^5.3.0",
     "chokidar": "^4.0.3",
-    "date-fns": "^3.0.6",
+    "date-fns": "^4.0.0",
     "diff": "^5.1.0",
     "express": "^5.2.1",
     "fast-glob": "^3.3.2",
@@ -99,8 +106,9 @@
     "gray-matter": "^4.0.3",
     "helmet": "^8.1.0",
     "ignore": "^5.3.0",
-    "mammoth": "^1.11.0",
-    "markdown-it": "^14.0.0",
+    "mammoth": "^1.12.3",
+    "markdown-it": "^14.3.3",
+    "markdownlint": "^0.42.2",
     "natural": "^8.1.1",
     "node-cron": "^3.0.3",
     "ora": "^8.0.1",
@@ -108,7 +116,7 @@
     "string-similarity": "^4.0.4",
     "table": "^6.8.1",
     "turndown": "^7.2.2",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@marp-team/marp-cli": "^4.4.1",
@@ -116,21 +124,30 @@
     "docdash": "^2.0.2",
     "husky": "^9.1.7",
     "jsdoc": "^4.0.5",
-    "lint-staged": "^16.2.6",
+    "lint-staged": "^17.0.0",
     "markdown-link-check": "^3.14.1",
-    "markdownlint-cli2": "^0.23.0",
+    "markdownlint-cli2": "^0.24.2",
     "prettier": "^3.6.2",
-    "puppeteer": "^24.30.0",
+    "puppeteer": "^25.17.0",
     "tree-cli": "^0.6.7"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.12.0"
   },
   "overrides": {
     "tar": ">=7.5.11",
     "@xmldom/xmldom": ">=0.8.13",
     "axios": ">=1.15.1",
     "fast-uri": ">=3.1.2",
-    "basic-ftp": ">=5.3.0"
+    "basic-ftp": ">=5.3.0",
+    "gray-matter": {
+      "js-yaml": "^3.15.2"
+    },
+    "markdownlint-cli2": {
+      "markdown-it": "^15.0.3"
+    },
+    "@marp-team/marp-cli": {
+      "puppeteer-core": "^25.17.0"
+    }
   }
 }

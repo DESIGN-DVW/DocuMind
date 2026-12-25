@@ -10,6 +10,67 @@ import path from 'path';
 import crypto from 'crypto';
 
 /**
+ * Mermaid opening keyword -> DocuMind `diagram_type`.
+ *
+ * Only the types that have their own meaning downstream are renamed; anything
+ * else keeps its Mermaid keyword, so a new diagram type shows up as itself
+ * rather than silently becoming a flowchart (DISPATCH-160).
+ */
+const TYPE_BY_KEYWORD = {
+  sequenceDiagram: 'sequence',
+  stateDiagram: 'state',
+  'stateDiagram-v2': 'state',
+  classDiagram: 'relationship_graph',
+  erDiagram: 'er',
+  gantt: 'gantt',
+  graph: 'flowchart',
+  flowchart: 'flowchart',
+};
+
+/**
+ * Detect the diagram type from a `.mmd` source.
+ *
+ * Reads the first significant line rather than searching the whole file: a
+ * `sequenceDiagram` mentioned in a comment, or the word `gantt` inside a node
+ * label, used to decide the type for the entire diagram.
+ *
+ * Skipped before the keyword: YAML frontmatter delimited by `---`, `%%`
+ * comments, and `%%{init: ...}%%` directives.
+ *
+ * @param {string} content  raw .mmd text
+ * @returns {string} the DocuMind diagram_type, or the Mermaid keyword itself
+ *   when the type has no DocuMind-specific name. Empty source yields 'unknown'.
+ */
+export function detectDiagramType(content) {
+  const lines = String(content ?? '').split('\n');
+  let i = 0;
+
+  // YAML frontmatter, only when it opens on the very first significant line.
+  while (i < lines.length && lines[i].trim() === '') i++;
+  if (lines[i]?.trim() === '---') {
+    i++;
+    while (i < lines.length && lines[i].trim() !== '---') i++;
+    i++; // past the closing fence
+  }
+
+  for (; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (line.startsWith('%%')) continue; // comment and %%{init}%% directive alike
+
+    const keyword = (line.match(/^[A-Za-z][A-Za-z0-9-]*/) ?? [])[0];
+    if (!keyword) continue;
+
+    const mapped = TYPE_BY_KEYWORD[keyword];
+    if (!mapped) return keyword; // mindmap, journey, timeline, pie, gitGraph, ...
+
+    return mapped;
+  }
+
+  return 'unknown';
+}
+
+/**
  * Generate a Mermaid diagram file and register it in the database
  * @param {import('better-sqlite3').Database} db
  * @param {object} options
