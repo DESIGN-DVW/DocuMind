@@ -448,6 +448,7 @@ async function getRepoFiles(ctx, repo) {
         '**/dist/**',
         '**/build/**',
         '**/.claude/worktrees/**',
+        ...(ctx.scanIgnore ?? []),
       ],
       absolute: true,
     });
@@ -628,6 +629,22 @@ async function runDeepScan(db, ctx, startMs) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Wrap a URL in angle brackets for the registry table.
+ *
+ * MD034 (no-bare-urls) rewrites a bare URL to `<url>`, so emitting bare URLs
+ * here put the generator and the nightly markdown auto-fix in a loop: the fix
+ * wrapped them, the next regeneration unwrapped them, and the resulting churn
+ * left the deployment worktree permanently dirty, which blocks `pull --ff-only`.
+ * Emitting the linted form directly ends that cycle.
+ *
+ * @param {string|null|undefined} url
+ * @returns {string} `<url>`, or an empty cell when there is no URL
+ */
+function mdUrl(url) {
+  return url ? `<${url}>` : '';
+}
+
+/**
  * Generate the consolidated DIAGRAM-REGISTRY.md snapshot from the diagrams table.
  * Called after each daily and weekly scan, and by the register_diagram MCP tool.
  *
@@ -656,7 +673,7 @@ export async function generateDiagramSnapshot(db, rootDir) {
       const status = d.curated_url ? 'curated' : d.stale ? 'stale' : 'generated';
       const updated = (d.curated_at || d.generated_at || '').slice(0, 10);
       lines.push(
-        `| ${d.name} | ${d.diagram_type || ''} | ${status} | ${d.figjam_url || ''} | ${d.curated_url || ''} | ${updated} |`
+        `| ${d.name} | ${d.diagram_type || ''} | ${status} | ${mdUrl(d.figjam_url)} | ${mdUrl(d.curated_url)} | ${updated} |`
       );
     }
     lines.push('');

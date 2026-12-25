@@ -444,15 +444,10 @@ CREATE TABLE IF NOT EXISTS diagrams (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   document_id INTEGER,           -- source document (if applicable)
   folder_node_id INTEGER,        -- source folder (if applicable)
-  diagram_type TEXT NOT NULL CHECK (diagram_type IN (
-    'folder_tree',
-    'relationship_graph',
-    'decision_tree',
-    'flowchart',
-    'sequence',
-    'state',
-    'gantt'
-  )),
+  -- Open vocabulary: the Mermaid keyword is stored verbatim so new diagram
+  -- types (mindmap, journey, timeline, ...) stay visible instead of being
+  -- clamped to 'flowchart'. See migrations/010-diagram-type-remove-check.sql.
+  diagram_type TEXT NOT NULL,
   name TEXT NOT NULL,
   mermaid_path TEXT,             -- path to .mmd file
   figjam_url TEXT,               -- FigJam diagram URL (generated — immutable)

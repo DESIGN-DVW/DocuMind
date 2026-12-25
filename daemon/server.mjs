@@ -33,6 +33,8 @@ import { commonDir } from '../context/utils.mjs';
 import { ROOT, PORT, HOST, DB_PATH, REPOS_DIR, MCP_MODE, API_TOKEN } from '../config/env.mjs';
 import rateLimit from 'express-rate-limit';
 import { createBearerAuth, parseTokens } from './bearer-auth.mjs';
+import { isPublicPath } from './public-paths.mjs';
+import { toFtsQuery } from './fts-query.mjs';
 import { traverseGraph } from '../graph/sqlite-traversal.mjs';
 import { LOCAL_BASE_PATH } from '../config/constants.mjs';
 
@@ -139,12 +141,10 @@ app.use(express.json({ limit: '10mb' }));
 
 // --- Auth + rate limiting ---
 // Registered before every route below, so a newly added route is protected by
-// default rather than by remembering to protect it. Two paths are exempt:
-//   /health    — uptime probes and Docker HEALTHCHECK, no data exposure
-//   /dashboard — static assets only; the data they fetch is gated like anything
-//                else, so the UI loads but requires a token to populate.
+// default rather than by remembering to protect it. The exemptions are defined
+// in ./public-paths.mjs: /health, /dashboard static assets, and the two GET
+// endpoints those dashboards read from, loopback only.
 const API_TOKENS = parseTokens(API_TOKEN, 'API', 'DOCUMIND_API_TOKEN');
-const isPublicPath = req => req.path === '/health' || req.path.startsWith('/dashboard');
 
 app.use(
   rateLimit({
@@ -243,6 +243,9 @@ app.get('/search', (req, res) => {
   const { q, repo, category, limit = 20 } = req.query;
   if (!q) return res.status(400).json({ error: 'Missing query parameter "q"' });
 
+  const match = toFtsQuery(String(q));
+  if (!match) return res.json({ query: q, count: 0, results: [] });
+
   let sql = `
     SELECT d.id, d.path, d.repository, d.filename, d.category,
            snippet(documents_fts, 3, '<mark>', '</mark>', '...', 32) as snippet
@@ -250,7 +253,7 @@ app.get('/search', (req, res) => {
     JOIN documents d ON documents_fts.rowid = d.id
     WHERE documents_fts MATCH ?
   `;
-  const params = [q];
+  const params = [match];
 
   if (repo) {
     sql += ' AND d.repository = ?';
@@ -343,7 +346,10 @@ app.get('/tree/:repo', (req, res) => {
 
 // Trigger scan
 app.post('/scan', async (req, res) => {
-  const { repo, mode = 'incremental' } = req.body;
+  // express.json() leaves req.body undefined when a request carries no body or
+  // no JSON content-type, so destructuring it directly made `POST /scan` with
+  // an empty body a 500 instead of the documented default scan.
+  const { repo, mode = 'incremental' } = req.body ?? {};
   res.json({ status: 'queued', repo: repo || 'all', mode });
   // Non-blocking: run after response is sent
   setImmediate(async () => {
@@ -624,7 +630,16 @@ app.post('/obsolete/:id/archive', async (req, res) => {
       const repoRoot = ctx.repoRoots.find(r => r.name === signal.repository)?.path;
       if (repoRoot) {
         const gitignorePath = path.join(repoRoot, '.gitignore');
-        const relPath = path.relative(repoRoot, signal.path);
+        // documents.path is stored in both forms (see
+        // scripts/db/normalise-document-paths.mjs). Passing a repo-relative
+        // value straight to path.relative resolves it against process.cwd()
+        // and yields a ../../.. entry, so .gitignore got a path that matched
+        // nothing. Resolve against the repo root first.
+        const absPath = path.isAbsolute(signal.path)
+          ? signal.path
+          : path.join(repoRoot, signal.path);
+        const relPath = path.relative(repoRoot, absPath);
+        if (!relPath || relPath.startsWith('..')) throw new Error('path outside repo root');
         let existing = '';
         try {
           existing = await fs.readFile(gitignorePath, 'utf-8');
